@@ -212,5 +212,5 @@ res.status(500).json({ error: err.message });
 }
 });
 app.listen(PORT, () => {
-console.log(Serveur démarré sur http://localhost:${PORT});
+console.log("Serveur démarré sur le port " + PORT);
 });
