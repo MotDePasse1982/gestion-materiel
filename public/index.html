@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ANADER - Gestion Matériel</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        .signature-pad {
+            border: 2px dashed #ccc;
+            border-radius: 8px;
+            background-color: #f9f9f9;
+            touch-action: none;
+            height: 150px;
+            cursor: crosshair;
+            display: block;
+        }
+        .signature-container {
+            position: relative;
+        }
+        .btn-clear-sign {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            z-index: 10;
+            padding: 2px 8px;
+            font-size: 12px;
+        }
+        .signature-disabled {
+            background-color: #e9ecef !important;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+        .signature-disabled-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #6c757d;
+            font-weight: bold;
+            font-size: 14px;
+            text-align: center;
+            pointer-events: none;
+        }
+        .autocomplete-suggestions {
+            position: absolute;
+            z-index: 1000;
+            width: 100%;
+            max-height: 200px;
+            overflow-y: auto;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 0 0 8px 8px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body class="bg-light">
+
+    <nav class="navbar navbar-dark bg-success mb-4">
+        <div class="container-fluid">
+            <span class="navbar-brand mb-0 h1">ANADER - Gestion du Matériel</span>
+            <a href="/dashboard.html" class="btn btn-outline-light btn-sm">Tableau de Bord</a>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="card shadow-sm mb-5">
+            <div class="card-header bg-white text-center">
+                <h4 class="text-success">FICHE DE COMMANDE DE PRESTATION MECANISEE</h4>
+            </div>
+            <div class="card-body">
+                <form id="ficheForm">
+                    
+                    <h6 class="text-secondary border-bottom pb-2">1. Informations Générales</h6>
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-md-4">
+                            <label class="form-label">Zone</label>
+                            <input type="text" class="form-control" name="zone" required>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label">Type de Matériel</label>
+                            <select class="form-select" name="type_materiel" required>
+                                <option value="">Choisir...</option>
+                                <option value="Moissonneuse Batteuse">Moissonneuse Batteuse</option>
+                                <option value="Batteuse">Batteuse</option>
+                                <option value="Tracteur">Tracteur</option>
+                            </select>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label">N° Commande <small class="text-muted">(Auto)</small></label>
+                            <input type="text" class="form-control bg-secondary-subtle" name="numero_commande" id="champNumeroCommande" readonly placeholder="Généré automatiquement">
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label">Date de commande</label>
+                            <input type="date" class="form-control" name="date_commande" required>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label">Date transmission (Zone)</label>
+                            <input type="date" class="form-control" name="date_transmission">
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label">Date réception (Service Régional) <small class="text-muted">(Rempli par le Chef Mécanisation)</small></label>
+                            <input type="date" class="form-control bg-secondary-subtle" name="date_reception" id="champDateReception" readonly placeholder="Rempli par le Chef Mécanisation">
+                        </div>
+                    </div>
+
+                    <h6 class="text-secondary border-bottom pb-2 mt-4">2. Identification du Demandeur</h6>
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-md-4">
+                            <label class="form-label">Nom et Prénom</label>
+                            <input type="text" class="form-control" name="demandeur_nom" required>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label">Contact</label>
+                            <input type="tel" class="form-control" name="demandeur_contact" required>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label">Lieu de résidence</label>
+                            <input type="text" class="form-control" name="demandeur_residence">
+                        </div>
+                    </div>
+
+                    <h6 class="text-secondary border-bottom pb-2 mt-4">3. Identification de la Prestation</h6>
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-md-4">
+                            <label class="form-label">Spéculation</label>
+                            <input type="text" class="form-control" name="speculation">
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label">Type/Nature des travaux</label>
+                            <input type="text" class="form-control" name="type_travaux">
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label">Lieu de la prestation <small class="text-muted">(Rempli par la carte)</small></label>
+                            <input type="text" class="form-control bg-secondary-subtle" name="lieu_prestation" id="champLieuPrestation" readonly placeholder="Rempli par la carte">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label">Distance (Km) <small class="text-muted">(Auto)</small></label>
+                            <input type="number" class="form-control bg-secondary-subtle" name="distance" id="champDistance" readonly placeholder="Calculée par la carte">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label">Date départ prévue</label>
+                            <input type="date" class="form-control" name="date_depart">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label">Date retour prévue</label>
+                            <input type="date" class="form-control" name="date_retour">
+                        </div>
+                    </div>
+
+                    <h6 class="text-secondary border-bottom pb-2 mt-4">4. Détails Techniques et Financiers</h6>
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-md-6">
+                            <label class="form-label">Nom du conducteur</label>
+                            <input type="text" class="form-control" name="conducteur_nom">
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label">Contact du conducteur</label>
+                            <input type="tel" class="form-control" name="conducteur_contact">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label">Tarif / Hectare (FCFA)</label>
+                            <input type="number" class="form-control" name="tarif_unitaire" id="tarif" required>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label">Superficie/Quantité</label>
+                            <input type="number" class="form-control" name="quantite" id="quantite" step="0.01" required>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-bold">Montant Total (FCFA)</label>
+                            <input type="text" class="form-control bg-light fw-bold" id="montant_total" readonly value="0">
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label">Mode de Paiement</label>
+                            <select class="form-select" name="mode_paiement">
+                                <option value="Espèce">Espèce</option>
+                                <option value="Chèque">Chèque</option>
+                                <option value="Virement">Virement</option>
+                            </select>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label">Modalité de paiement retenu</label>
+                            <input type="text" class="form-control" name="modalite_paiement">
+                        </div>
+                    </div>
+
+                    <h6 class="text-secondary border-bottom pb-2 mt-4">5. Localisation et Distance (Carte)</h6>
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-md-6">
+                            <label class="form-label">Point de départ (Zone)</label>
+                            <input type="text" class="form-control" id="pointDepart" placeholder="Ex: Abidjan" autocomplete="off">
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label">Point d'arrivée (Lieu de la prestation)</label>
+                            <input type="text" class="form-control" id="pointArrivee" placeholder="Ex: Bouaké" autocomplete="off">
+                        </div>
+                        <div class="col-12">
+                            <button type="button" class="btn btn-outline-success" onclick="calculerDistance()">Afficher sur la carte et calculer</button>
+                        </div>
+                        <div class="col-12">
+                            <div id="carte" style="height: 350px; width: 100%; border-radius: 8px; border: 1px solid #ccc;"></div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-bold">Distance calculée (Km)</label>
+                            <input type="text" class="form-control bg-light fw-bold" id="distanceCalculee" readonly value="--">
+                        </div>
+                    </div>
+
+                    <h6 class="text-secondary border-bottom pb-2 mt-4">6. Signatures</h6>
+                    <div class="alert alert-info py-2">
+                        <small><strong>Important :</strong> Seul le <strong>Demandeur</strong> signe ici. Les autres signatures (Assistant, Chef de Zone, Chef Mécanisation) se font depuis le <a href="/dashboard.html" class="alert-link">Tableau de Bord</a> après validation.</small>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-bold text-success">Signature du Demandeur (Obligatoire)</label>
+                            <div class="signature-container">
+                                <canvas id="sig-demandeur" class="signature-pad"></canvas>
+                                <button type="button" class="btn btn-sm btn-danger btn-clear-sign" onclick="effacerSignature()">Effacer</button>
+                            </div>
+                        </div>
+                        
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-bold text-muted">Signature de l'Assistant Administratif</label>
+                            <div class="signature-container">
+                                <div class="signature-pad signature-disabled" style="position: relative;">
+                                    <div class="signature-disabled-text">🔒 À signer depuis le Tableau de Bord</div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-bold text-muted">Signature du Chef de Zone</label>
+                            <div class="signature-container">
+                                <div class="signature-pad signature-disabled" style="position: relative;">
+                                    <div class="signature-disabled-text">🔒 À signer depuis le Tableau de Bord</div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-bold text-muted">Signature du Chef Section Mécanisation</label>
+                            <div class="signature-container">
+                                <div class="signature-pad signature-disabled" style="position: relative;">
+                                    <div class="signature-disabled-text">🔒 À signer depuis le Tableau de Bord</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-grid gap-2 d-md-flex justify-content-md-end mt-4">
+                        <button type="reset" class="btn btn-secondary me-md-2" onclick="effacerSignature()">Réinitialiser</button>
+                        <button type="submit" class="btn btn-success">Enregistrer la Fiche</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // --- CLASSE DE SIGNATURE ULTRA-ROBUSTE (SANS DÉCALAGE) ---
+        class SignatureManuelle {
+            constructor(canvas) {
+                this.canvas = canvas;
+                this.ctx = canvas.getContext('2d');
+                this.dessine = false;
+                this.vide = true;
+                
+                this.ctx.strokeStyle = '#000064';
+                this.ctx.lineWidth = 2;
+                this.ctx.lineCap = 'round';
+                this.ctx.lineJoin = 'round';
+
+                this.canvas.addEventListener('mousedown', (e) => this.debut(e));
+                this.canvas.addEventListener('mousemove', (e) => this.mouvement(e));
+                this.canvas.addEventListener('mouseup', () => this.fin());
+                this.canvas.addEventListener('mouseleave', () => this.fin());
+                
+                this.canvas.addEventListener('touchstart', (e) => { e.preventDefault(); this.debut(e.touches[0]); });
+                this.canvas.addEventListener('touchmove', (e) => { e.preventDefault(); this.mouvement(e.touches[0]); });
+                this.canvas.addEventListener('touchend', () => this.fin());
+                
+                this.redimensionner();
+                window.addEventListener('resize', () => this.redimensionner());
+            }
+
+            redimensionner() {
+                const rect = this.canvas.getBoundingClientRect();
+                this.canvas.width = rect.width;
+                this.canvas.height = rect.height;
+                
+                this.ctx.strokeStyle = '#000064';
+                this.ctx.lineWidth = 2;
+                this.ctx.lineCap = 'round';
+                this.ctx.lineJoin = 'round';
+            }
+
+            getPosition(e) {
+                let x, y;
+                if (e.offsetX !== undefined) {
+                    x = e.offsetX;
+                    y = e.offsetY;
+                } else if (e.touches) {
+                    const rect = this.canvas.getBoundingClientRect();
+                    x = e.touches[0].clientX - rect.left;
+                    y = e.touches[0].clientY - rect.top;
+                } else {
+                    const rect = this.canvas.getBoundingClientRect();
+                    x = e.clientX - rect.left;
+                    y = e.clientY - rect.top;
+                }
+                return { x, y };
+            }
+
+            debut(e) {
+                this.dessine = true;
+                this.vide = false;
+                const pos = this.getPosition(e);
+                this.ctx.beginPath();
+                this.ctx.moveTo(pos.x, pos.y);
+            }
+
+            mouvement(e) {
+                if (!this.dessine) return;
+                const pos = this.getPosition(e);
+                this.ctx.lineTo(pos.x, pos.y);
+                this.ctx.stroke();
+            }
+
+            fin() {
+                this.dessine = false;
+            }
+
+            clear() {
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                this.vide = true;
+            }
+
+            isEmpty() {
+                return this.vide;
+            }
+
+            toDataURL() {
+                return this.canvas.toDataURL('image/png');
+            }
+        }
+
+        // Initialisation de la signature du demandeur
+        const padDemandeur = new SignatureManuelle(document.getElementById('sig-demandeur'));
+
+        function effacerSignature() {
+            padDemandeur.clear();
+        }
+
+        // --- GÉNÉRATION AUTOMATIQUE DU NUMÉRO DE COMMANDE ---
+        async function genererNumeroCommande() {
+            try {
+                const response = await fetch('/api/prochain-numero');
+                const data = await response.json();
+                document.getElementById('champNumeroCommande').value = data.numero;
+            } catch (error) {
+                console.error("Erreur lors de la génération du numéro :", error);
+            }
+        }
+
+        // Appeler la fonction au chargement de la page
+        genererNumeroCommande();
+
+        // --- CARTE ---
+        let map = L.map('carte').setView([7.539989, -5.547080], 7);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+
+        let marqueurDepart = null;
+        let marqueurArrivee = null;
+        let ligneTrace = null;
+
+        async function calculerDistance() {
+            const depart = document.getElementById('pointDepart').value;
+            const arrivee = document.getElementById('pointArrivee').value;
+            if (!depart || !arrivee) { alert("Veuillez saisir le point de départ et le point d'arrivée."); return; }
+
+            try {
+                const coordsDepart = await getCoordonnees(depart);
+                const coordsArrivee = await getCoordonnees(arrivee);
+                if (!coordsDepart || !coordsArrivee) { alert("Impossible de trouver l'un des lieux."); return; }
+
+                if (marqueurDepart) map.removeLayer(marqueurDepart);
+                if (marqueurArrivee) map.removeLayer(marqueurArrivee);
+                if (ligneTrace) map.removeLayer(ligneTrace);
+
+                marqueurDepart = L.marker([coordsDepart.lat, coordsDepart.lon]).addTo(map).bindPopup("Départ : " + depart).openPopup();
+                marqueurArrivee = L.marker([coordsArrivee.lat, coordsArrivee.lon]).addTo(map).bindPopup("Arrivée : " + arrivee);
+                ligneTrace = L.polyline([[coordsDepart.lat, coordsDepart.lon], [coordsArrivee.lat, coordsArrivee.lon]], { color: 'green', weight: 3 }).addTo(map);
+                map.fitBounds(ligneTrace.getBounds());
+
+                const distance = calculerHaversine(coordsDepart.lat, coordsDepart.lon, coordsArrivee.lat, coordsArrivee.lon);
+                document.getElementById('distanceCalculee').value = distance.toFixed(2) + " km";
+                document.getElementById('champDistance').value = distance.toFixed(2);
+                document.getElementById('champLieuPrestation').value = arrivee;
+            } catch (error) {
+                console.error(error);
+                alert("Erreur lors du calcul de la distance.");
+            }
+        }
+
+        async function getCoordonnees(lieu) {
+            const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(lieu + ", Côte d'Ivoire")}`;
+            const response = await fetch(url, { headers: { 'User-Agent': 'ANADER-App/1.0' } });
+            const data = await response.json();
+            if (data.length > 0) return { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) };
+            return null;
+        }
+
+        function calculerHaversine(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2);
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        }
+
+        // --- CALCUL DU MONTANT ---
+        const tarifInput = document.getElementById('tarif');
+        const quantiteInput = document.getElementById('quantite');
+        const montantInput = document.getElementById('montant_total');
+
+        function calculerMontant() {
+            const tarif = parseFloat(tarifInput.value) || 0;
+            const quantite = parseFloat(quantiteInput.value) || 0;
+            montantInput.value = (tarif * quantite).toLocaleString('fr-FR');
+        }
+
+        tarifInput.addEventListener('input', calculerMontant);
+        quantiteInput.addEventListener('input', calculerMontant);
+
+        // --- AUTOCOMPLÉTION POUR LES POINTS DE DÉPART ET D'ARRIVÉE ---
+        function configurerAutocompletion(inputId, suggestionsId) {
+            const input = document.getElementById(inputId);
+            const suggestionsDiv = document.createElement('div');
+            suggestionsDiv.id = suggestionsId;
+            suggestionsDiv.className = 'autocomplete-suggestions';
+            suggestionsDiv.style.display = 'none';
+            input.parentNode.style.position = 'relative';
+            input.parentNode.appendChild(suggestionsDiv);
+
+            let timeout = null;
+
+            input.addEventListener('input', () => {
+                clearTimeout(timeout);
+                const query = input.value.trim();
+                
+                if (query.length < 2) {
+                    suggestionsDiv.style.display = 'none';
+                    return;
+                }
+
+                timeout = setTimeout(async () => {
+                    try {
+                        const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query + ", Côte d'Ivoire")}&limit=5`;
+                        const response = await fetch(url, { headers: { 'User-Agent': 'ANADER-App/1.0' } });
+                        const data = await response.json();
+
+                        suggestionsDiv.innerHTML = '';
+                        
+                        if (data.length === 0) {
+                            suggestionsDiv.style.display = 'none';
+                            return;
+                        }
+
+                        data.forEach(lieu => {
+                            const item = document.createElement('button');
+                            item.type = 'button';
+                            item.className = 'list-group-item list-group-item-action';
+                            item.style.width = '100%';
+                            item.style.textAlign = 'left';
+                            item.textContent = lieu.display_name;
+                            item.addEventListener('click', () => {
+                                input.value = lieu.display_name.split(',')[0];
+                                suggestionsDiv.style.display = 'none';
+                            });
+                            suggestionsDiv.appendChild(item);
+                        });
+
+                        suggestionsDiv.style.display = 'block';
+                    } catch (error) {
+                        console.error("Erreur d'autocomplétion :", error);
+                    }
+                }, 300);
+            });
+
+            document.addEventListener('click', (e) => {
+                if (!input.contains(e.target) && !suggestionsDiv.contains(e.target)) {
+                    suggestionsDiv.style.display = 'none';
+                }
+            });
+        }
+
+        configurerAutocompletion('pointDepart', 'suggestionsDepart');
+        configurerAutocompletion('pointArrivee', 'suggestionsArrivee');
+
+        // --- ENVOI DU FORMULAIRE ---
+        document.getElementById('ficheForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            if (padDemandeur.isEmpty()) {
+                alert("Le demandeur doit signer avant d'enregistrer la fiche.");
+                return;
+            }
+
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData.entries());
+            data.tarif_unitaire = parseFloat(data.tarif_unitaire) || 0;
+            data.quantite = parseFloat(data.quantite) || 0;
+
+            data.signature_demandeur = padDemandeur.toDataURL();
+            data.signature_chef_zone = null;
+            data.signature_assistant = null;
+            data.signature_chef_mecanisation = null;
+
+            try {
+                const response = await fetch('/api/fiches', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+
+                if (response.ok) {
+                    alert("Fiche enregistrée avec succès ! Elle est en attente de validation par l'Assistant Administratif.");
+                    e.target.reset();
+                    montantInput.value = "0";
+                    document.getElementById('distanceCalculee').value = "--";
+                    padDemandeur.clear();
+                    genererNumeroCommande();
+                } else {
+                    alert("Erreur lors de l'enregistrement.");
+                }
+            } catch (error) {
+                alert("Erreur de connexion au serveur.");
+            }
+        });
+    </script>
+</body>
+</html>
